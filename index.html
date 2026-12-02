@@ -158,7 +158,35 @@
     <div id="screenDone" class="hidden text-center py-8">
         <div class="text-6xl mb-4">🏆</div>
         <h2 class="text-2xl font-extrabold text-green-600 mb-2">Xuất sắc! Bạn đã hoàn thành tất cả!</h2>
-        <p id="doneMessage" class="text-slate-500 mb-8 max-w-md mx-auto">Bạn đã vượt qua toàn bộ các chặng từ vựng.</p>
+        <p id="doneMessage" class="text-slate-500 mb-6 max-w-md mx-auto">Bạn đã vượt qua toàn bộ các chặng từ vựng.</p>
+
+        <!-- Khu vực tổng hợp các từ đã gõ sai ở chế độ Luyện Viết Từ -->
+        <div id="writeMistakesSection" class="hidden text-left bg-amber-50/70 border border-amber-200 rounded-2xl p-4 sm:p-5 mb-8">
+            <div class="flex items-center justify-between gap-2 mb-3">
+                <h3 class="text-sm sm:text-base font-bold text-amber-900 flex items-center gap-2">
+                    <span>📝</span>
+                    <span>Danh sách từ gõ sai cần ôn kỹ lại</span>
+                </h3>
+                <span id="writeMistakesBadge" class="bg-amber-200/80 text-amber-900 text-xs font-bold px-2.5 py-1 rounded-full">0 từ</span>
+            </div>
+            <p class="text-xs sm:text-sm text-amber-800 mb-3">
+                Dưới đây là các từ bạn từng nhập chưa đúng trong lượt luyện viết vừa rồi (kèm số lần gõ sai):
+            </p>
+            <div class="overflow-x-auto rounded-xl border border-amber-200 bg-white">
+                <table class="w-full text-left border-collapse text-sm">
+                    <thead class="bg-amber-100/70 text-amber-900 text-xs uppercase">
+                        <tr>
+                            <th class="px-3.5 py-2.5 font-bold">Từ tiếng Anh</th>
+                            <th class="px-3.5 py-2.5 font-bold">Nghĩa tiếng Việt</th>
+                            <th class="px-3.5 py-2.5 font-bold text-center">Số lần sai</th>
+                            <th class="px-3.5 py-2.5 font-bold text-center">Nghe</th>
+                        </tr>
+                    </thead>
+                    <tbody id="writeMistakesTableBody" class="divide-y divide-amber-100"></tbody>
+                </table>
+            </div>
+        </div>
+
         <div class="flex flex-wrap gap-3 justify-center">
             <button onclick="restartCurrentMode()" class="px-6 py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-xl shadow-sm transition active:scale-95">
                 🔄 Ôn lại chế độ này
@@ -244,6 +272,8 @@
     // Biến trạng thái Luyện viết
     let writeQueue = [];
     let writeCurrentIndex = 0;
+    // Lưu các từ bị gõ sai trong phiên Luyện Viết Từ: key = en.toLowerCase(), value = { word, count }
+    let writeMistakesMap = new Map();
 
     // Hiển thị hộp thoại thông báo đẹp thay cho alert/confirm
     function showCustomDialog({ icon = "ℹ️", title = "Thông báo", message = "", isConfirm = false, onConfirm = null }) {
@@ -366,9 +396,13 @@
         currentMode = mode;
         currentChunkIndex = 0;
         if (mode === "quiz") {
+            document.getElementById("writeMistakesSection").classList.add("hidden");
             setupQuizChunk(0);
             showScreen("screenQuiz");
         } else if (mode === "write") {
+            // Reset danh sách từ gõ sai khi bắt đầu lượt luyện viết mới
+            writeMistakesMap = new Map();
+            document.getElementById("writeMistakesSection").classList.add("hidden");
             setupWriteChunk(0);
             showScreen("screenWrite");
         }
@@ -528,6 +562,60 @@
     });
 
     // ================= LOGIC LUYỆN VIẾT TỪ =================
+    function recordWriteMistake(targetWord) {
+        const key = targetWord.en.toLowerCase();
+        if (writeMistakesMap.has(key)) {
+            const existing = writeMistakesMap.get(key);
+            existing.count += 1;
+        } else {
+            writeMistakesMap.set(key, {
+                word: targetWord,
+                count: 1
+            });
+        }
+    }
+
+    function renderWriteMistakesSummary() {
+        const section = document.getElementById("writeMistakesSection");
+        const tbody = document.getElementById("writeMistakesTableBody");
+        const badge = document.getElementById("writeMistakesBadge");
+        const doneMessage = document.getElementById("doneMessage");
+
+        const mistakes = Array.from(writeMistakesMap.values()).sort((a, b) => b.count - a.count);
+
+        if (mistakes.length === 0) {
+            section.classList.add("hidden");
+            tbody.innerHTML = "";
+            doneMessage.textContent = `Tuyệt vời! Bạn đã gõ chính xác toàn bộ ${vocabList.length} từ vựng mà không sai từ nào!`;
+            return;
+        }
+
+        const totalWrongAttempts = mistakes.reduce((sum, item) => sum + item.count, 0);
+        doneMessage.textContent = `Bạn đã hoàn thành toàn bộ ${vocabList.length} từ vựng! Hãy xem lại ${mistakes.length} từ từng gõ sai (${totalWrongAttempts} lần nhầm) bên dưới để nhớ thật kỹ nhé.`;
+
+        badge.textContent = `${mistakes.length} từ (${totalWrongAttempts} lần sai)`;
+        tbody.innerHTML = mistakes.map(item => `
+            <tr class="hover:bg-amber-50/50">
+                <td class="px-3.5 py-2.5 font-bold text-red-700">${escapeHtml(item.word.en)}</td>
+                <td class="px-3.5 py-2.5 text-slate-700">${escapeHtml(item.word.vi)}</td>
+                <td class="px-3.5 py-2.5 text-center">
+                    <span class="inline-block bg-red-100 text-red-700 font-bold text-xs px-2.5 py-0.5 rounded-full">
+                        ${item.count} lần
+                    </span>
+                </td>
+                <td class="px-3.5 py-2.5 text-center">
+                    <button type="button" onclick="speakText('${escapeHtml(item.word.en.replace(/'/g, "\\'"))}')"
+                        class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition active:scale-95"
+                        title="Nghe phát âm">
+                        🔊
+                    </button>
+                </td>
+            </tr>
+        `).join("");
+
+        section.classList.remove("hidden");
+    }
+
     function setupWriteChunk(chunkIdx) {
         currentChunkIndex = chunkIdx;
         writeQueue = shuffleArray(chunks[chunkIdx]);
@@ -600,15 +688,17 @@
                     if (currentChunkIndex + 1 < chunks.length) {
                         setupWriteChunk(currentChunkIndex + 1);
                     } else {
-                        document.getElementById("doneMessage").textContent = `Bạn đã gõ chính xác toàn bộ ${vocabList.length} từ vựng!`;
+                        renderWriteMistakesSummary();
                         showScreen("screenDone");
                     }
                 }
             }, 900);
         } else {
+            // Ghi nhận từ bị gõ sai để tổng hợp cuối chặng
+            recordWriteMistake(target);
             input.className = "w-full p-4 text-lg sm:text-xl font-bold text-center border-2 border-red-500 bg-red-50 text-red-900 rounded-xl outline-none animate-shake transition";
             feedback.className = "mt-4 p-4 rounded-xl text-sm font-medium leading-relaxed bg-red-50 text-red-800 border border-red-200 block";
-            feedback.innerHTML = `❌ Chưa đúng rồi! Từ chuẩn là: <strong>${escapeHtml(target.en)}</strong>.<br>👉 Hãy xóa đi và <strong>nhập lại cho đúng</strong> từ này để đi tiếp nhé!`;
+            feedback.innerHTML = `❌ Chưa đúng rồi! Từ chuẩn là: <strong>${escapeHtml(target.en)}</strong>.<br>👉 Hãy xóa đi và <strong>nhập lại cho đúng</strong> từ này để đi tiếp nhé! (Từ này đã được ghi vào danh sách ôn kỹ cuối bài)`;
             speakText(target.en);
             input.select();
             input.focus();
